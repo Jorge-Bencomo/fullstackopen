@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import axios from "axios";
+import personService from "./services/persons";
 
 const Filter = ({ filter, handleFilterChange }) => {
   return (
@@ -32,12 +32,15 @@ const PersonForm = ({
   );
 };
 
-const Persons = ({ persons }) => {
+const Persons = ({ persons, deletePerson }) => {
   return (
     <div>
       {persons.map((person) => (
-        <p key={person.name}>
-          {person.name} {person.number}
+        <p key={person.id}>
+          {person.name} {person.number}{" "}
+          <button onClick={() => deletePerson(person.id, person.name)}>
+            delete
+          </button>
         </p>
       ))}
     </div>
@@ -45,18 +48,17 @@ const Persons = ({ persons }) => {
 };
 
 const App = () => {
+  
   const [persons, setPersons] = useState([]);
-
   const [newName, setNewName] = useState("");
   const [newNumber, setNewNumber] = useState("");
   const [filter, setFilter] = useState("");
 
-   useEffect(() => {
-    axios
-      .get("http://localhost:3001/persons")
-      .then(response => {
-        setPersons(response.data);
-      });
+  
+  useEffect(() => {
+    personService.getAll().then((initialPersons) => {
+      setPersons(initialPersons);
+    });
   }, []);
 
   const handleNameChange = (event) => {
@@ -71,32 +73,81 @@ const App = () => {
     setFilter(event.target.value);
   };
 
+  
+  const deletePerson = (id, name) => {
+    if (window.confirm(`¿Eliminar a ${name}?`)) {
+      personService.remove(id).then(() => {
+        setPersons(persons.filter((person) => person.id !== id));
+      });
+    }
+  };
+
+  
   const addPerson = (event) => {
     event.preventDefault();
-    const exists = persons.some((person) => person.name === newName);
-    if (exists) {
-      alert(`${newName} ya existe en la agenda`);
+
+    const existingPerson = persons.find(
+      (person) => person.name === newName
+    );
+
+    
+    if (existingPerson) {
+      if (
+        window.confirm(
+          `${newName} ya existe en la agenda. ¿Deseas reemplazar su número?`
+        )
+      ) {
+        const updatedPerson = {
+          ...existingPerson,
+          number: newNumber,
+        };
+
+        personService
+          .update(existingPerson.id, updatedPerson)
+          .then((returnedPerson) => {
+            setPersons(
+              persons.map((person) =>
+                person.id !== existingPerson.id
+                  ? person
+                  : returnedPerson
+              )
+            );
+
+            setNewName("");
+            setNewNumber("");
+          });
+      }
+
       return;
     }
 
+  
     const personObject = {
       name: newName,
       number: newNumber,
     };
 
-    setPersons(persons.concat(personObject));
-    setNewName("");
-    setNewNumber("");
+    personService.create(personObject).then((createdPerson) => {
+      setPersons(persons.concat(createdPerson));
+      setNewName("");
+      setNewNumber("");
+    });
   };
 
+  
   const personsToShow = persons.filter((person) =>
-    person.name.toLowerCase().includes(filter.toLowerCase()),
+    person.name.toLowerCase().includes(filter.toLowerCase())
   );
 
   return (
     <div>
       <h2>Phonebook</h2>
-      <Filter filter={filter} handleFilterChange={handleFilterChange} />
+
+      <Filter
+        filter={filter}
+        handleFilterChange={handleFilterChange}
+      />
+
       <PersonForm
         addPerson={addPerson}
         newName={newName}
@@ -106,7 +157,11 @@ const App = () => {
       />
 
       <h2>Numbers</h2>
-      <Persons persons={personsToShow} />
+
+      <Persons
+        persons={personsToShow}
+        deletePerson={deletePerson}
+      />
     </div>
   );
 };
